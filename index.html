@@ -1,0 +1,984 @@
+<!DOCTYPE html><html lang="en" dir="ltr"><head><link rel="preload" href="_miniapp/i18n/manifest.json" as="fetch" type="application/json" crossorigin="anonymous">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>NEXUS</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#06060e">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Shader engine layer: WebGL neon lattice behind the telemetry grid -->
+    <canvas id="shaderCanvas" class="shader-canvas" aria-hidden="true"></canvas>
+
+    <!-- Background canvas: tetris + neon snake -->
+    <canvas id="bgCanvas" class="bg-canvas"></canvas>
+
+    <!-- Top status bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span class="brand-name" data-i18n="app.brand">NEXUS</span>
+      </div>
+      <div class="top-status">
+        <span class="status-chip" id="modeChip">
+          <span class="dot"></span>
+          <span id="modeLabel" data-i18n="app.modeHybrid">HYBRID</span>
+        </span>
+        <button class="status-chip rest-chip" id="restBtn" type="button" data-i18n="app.restBtn" aria-label="Enter resting mode">● REST</button>
+        <button class="status-chip wake-chip" id="wakeChip" type="button" data-i18n-aria-label="wake.toggleLabel" aria-label="Toggle screen wake lock">
+          <span class="wake-dot"></span>
+          <span class="wake-label" data-i18n="wake.off">WAKE: STANDBY</span>
+        </button>
+        <span class="status-chip" id="userChip">—</span>
+        <span class="status-chip ws-chip">
+          <span class="ws-label" data-i18n="app.wsLabel">WS</span>
+          <span id="wsName" class="ws-name">default</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Workspace / session manager drawer -->
+    <div class="ws-drawer hidden" id="wsDrawer">
+      <div class="ws-drawer-head">
+        <span class="card-title" data-i18n="app.wsTitle">WORKSPACES</span>
+        <button id="wsDrawerClose" class="btn ghost tiny" type="button" data-i18n="app.wsClose">Close</button>
+      </div>
+      <div class="ws-drawer-body">
+        <div class="ws-form">
+          <input id="wsNewName" class="input" type="text" data-i18n-placeholder="app.wsNewPlaceholder" placeholder="New workspace name">
+          <button id="wsCreateBtn" class="btn primary small" type="button" data-i18n="app.wsCreate">Create</button>
+          <button id="wsSaveBtn" class="btn ghost small" type="button" data-i18n="app.wsSave">Save Current</button>
+        </div>
+        <div class="ws-list" id="wsList"></div>
+      </div>
+    </div>
+
+    <!-- Views container -->
+    <main id="viewContainer" class="views">
+      <!-- 1. Home / Command -->
+      <section class="view active" data-view="home">
+        <div class="view-inner">
+          <div class="headline">
+            <p class="eyebrow" data-i18n="home.eyebrow">COMMAND CENTER</p>
+            <h1 class="title" data-i18n="home.title">Telemetry Grid</h1>
+            <p class="subtitle" data-i18n="home.subtitle">Live signals across the NEXUS lattice.</p>
+          </div>
+
+          <div class="tile-grid">
+            <div class="tile stat">
+              <span class="stat-label" data-i18n="home.cpu">CPU LOAD</span>
+              <span class="stat-value" id="statCpu">0%</span>
+              <div class="bar"><div class="bar-fill" id="barCpu"></div></div>
+            </div>
+            <div class="tile stat">
+              <span class="stat-label" data-i18n="home.mem">MEMORY</span>
+              <span class="stat-value" id="statMem">0%</span>
+              <div class="bar"><div class="bar-fill" id="barMem"></div></div>
+            </div>
+            <div class="tile stat">
+              <span class="stat-label" data-i18n="home.net">NET FLUX</span>
+              <span class="stat-value" id="statNet">0 Mb/s</span>
+              <div class="bar"><div class="bar-fill" id="barNet"></div></div>
+            </div>
+            <div class="tile stat">
+              <span class="stat-label" data-i18n="home.nodes">NODES</span>
+              <span class="stat-value" id="statNodes">0</span>
+              <div class="bar"><div class="bar-fill" id="barNodes"></div></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" data-i18n="home.logTitle">EVENT LOG</span>
+              <span class="panel-badge" id="logCount">0</span>
+            </div>
+            <div class="log" id="eventLog">
+              <div class="log-empty" data-i18n="home.logEmpty">Awaiting telemetry…</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. AI Hub -->
+      <section class="view" data-view="hub">
+        <div class="view-inner">
+          <div class="headline">
+            <p class="eyebrow" data-i18n="hub.eyebrow">AI HUB</p>
+            <h1 class="title" data-i18n="hub.title">GitHub · Terminal AI</h1>
+            <p class="subtitle" data-i18n="hub.subtitle">Integrate repos, build modules, audit, synthesize and bridge.</p>
+          </div>
+
+          <!-- GitHub login -->
+          <div class="card" id="ghLoginCard">
+            <div class="card-head">
+              <span class="card-title" data-i18n="hub.loginTitle">GITHUB ACCESS</span>
+            </div>
+            <div class="login-row">
+              <input id="ghInput" class="input" type="password" data-i18n-placeholder="hub.loginPlaceholder" placeholder="Paste a Personal Access Token" autocomplete="off" spellcheck="false">
+              <button id="ghLoginBtn" class="btn primary" type="button" data-i18n="hub.loginBtn">Connect</button>
+            </div>
+            <p class="hint" id="ghStatus" data-i18n="hub.loginHint">Enter a GitHub token with repo &amp; user read scopes.</p>
+            <p class="hint token-help">
+              <span data-i18n="hub.tokenHelp">Generate a token:</span>
+              <a href="https://github.com/settings/tokens/new?scopes=repo,read:user&amp;description=NEXUS" target="_blank" rel="noopener" data-i18n="hub.tokenLink">github.com/settings/tokens/new</a>
+            </p>
+            <button id="ghSimBtn" class="btn ghost small" type="button" data-i18n="hub.simBtn">Simulate Data</button>
+          </div>
+
+          <div class="card hidden" id="ghProfileCard">
+            <div class="profile-row">
+              <div class="avatar" id="ghAvatar">@</div>
+              <div class="profile-meta">
+                <span class="profile-name" id="ghName">—</span>
+                <span class="profile-login" id="ghLogin">—</span>
+              </div>
+              <button id="ghLogoutBtn" class="btn ghost" type="button" data-i18n="hub.logoutBtn">Disconnect</button>
+            </div>
+            <div class="sync-row">
+              <button id="ghSyncBtn" class="btn ghost small" type="button" data-i18n="hub.syncBtn">Sync &amp; Review</button>
+              <span class="hint sync-hint" id="ghSyncStatus" data-i18n="hub.syncHint">Pull latest repos &amp; profile.</span>
+            </div>
+          </div>
+
+          <!-- Terminal -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="hub.termTitle">TERMINAL</span>
+              <span class="card-head-actions">
+                <span class="card-badge">NEXUS</span>
+                <button id="voiceBtn" class="btn ghost tiny" type="button" data-i18n="hub.voiceBtn" aria-label="Toggle voice">Voice</button>
+              </span>
+            </div>
+            <div class="terminal" id="terminal" aria-live="polite">
+              <div class="term-line term-boot">NEXUS boot: awaiting input…</div>
+            </div>
+            <div class="term-input-row">
+              <span class="prompt">›</span>
+              <input id="termInput" class="input term-input" type="text" data-i18n-placeholder="hub.termPlaceholder" placeholder="try: integrate, audit, bridge, /export, /mix">
+              <button id="termSendBtn" class="btn primary small" type="button" data-i18n="hub.sendBtn">Run</button>
+            </div>
+          </div>
+
+          <!-- Offline / Cloud control -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="hub.controlTitle">CONTROL MODE</span>
+            </div>
+            <div class="seg" id="modeSeg">
+              <button class="seg-btn active" data-mode="offline" type="button" data-i18n="hub.modeOffline">OFFLINE</button>
+              <button class="seg-btn" data-mode="cloud" type="button" data-i18n="hub.modeCloud">CLOUD</button>
+              <button class="seg-btn" data-mode="hybrid" type="button" data-i18n="hub.modeHybrid">HYBRID</button>
+            </div>
+            <p class="hint" id="modeHint" data-i18n="hub.modeHint">Offline runs local inference; cloud routes to the platform model.</p>
+          </div>
+          <!-- Publish & Host: push source to GitHub + enable Pages + PWA install -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="publish.title">PUBLISH &amp; HOST</span>
+            </div>
+            <div class="login-row" id="pubTokenRow">
+              <input id="pubToken" class="input" type="password" data-i18n-placeholder="publish.tokenPlaceholder" placeholder="One-time GitHub token" autocomplete="off" spellcheck="false">
+              <button id="pubTokenBtn" class="btn primary" type="button" data-i18n="publish.tokenBtn">Connect &amp; Load</button>
+            </div>
+            <label class="token-option">
+              <input id="pubRemember" type="checkbox">
+              <span data-i18n="publish.rememberLabel">Remember on this device</span>
+            </label>
+            <p class="hint" id="pubTokenHint" data-i18n="publish.tokenHint">Paste a token once — it connects, loads the repo, and unlocks push. Choose whether to remember it.</p>
+            <label class="field">
+              <span class="field-label" data-i18n="publish.repoLabel">Target repository</span>
+              <input id="pubRepo" class="input" type="text" value="onegayunicorn/nexus-developer-command-center" data-i18n-placeholder="publish.repoPlaceholder" placeholder="owner/repo">
+            </label>
+            <div class="backup-row">
+              <button id="pubPushBtn" class="btn primary" type="button" data-i18n="publish.pushBtn">Push to GitHub</button>
+              <button id="pubPagesBtn" class="btn ghost" type="button" data-i18n="publish.pagesBtn">Host on Pages</button>
+              <button id="pubInstallBtn" class="btn ghost hidden" type="button" data-i18n="pwa.installBtn">Install App</button>
+            </div>
+            <p class="hint" id="pubStatus" data-i18n="publish.idle">Connect a token, then push this app's source files to your repo.</p>
+            <div class="pub-steps" id="pubSteps" aria-live="polite"></div>
+            <a id="pubSiteLink" class="hint site-link hidden" href="#" target="_blank" rel="noopener"></a>
+            <a id="pubCommitLink" class="hint site-link hidden" href="#" target="_blank" rel="noopener"></a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Neural Mesh -->
+      <section class="view" data-view="mesh">
+        <div class="view-inner">
+          <div class="headline">
+            <p class="eyebrow" data-i18n="mesh.eyebrow">NEURAL MESH</p>
+            <h1 class="title" data-i18n="mesh.title">5D Spatial Memory</h1>
+            <p class="subtitle" data-i18n="mesh.subtitle">Drag to orbit. Memories map to vectors.</p>
+          </div>
+          <div class="mesh-wrap">
+            <canvas id="meshCanvas" class="mesh-canvas"></canvas>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="mesh.addTitle">CAPTURE MEMORY</span>
+            </div>
+            <textarea id="memInput" class="input textarea" data-i18n-placeholder="mesh.memPlaceholder" placeholder="Record a memory to embed into the mesh…"></textarea>
+            <button id="memAddBtn" class="btn primary" type="button" data-i18n="mesh.addBtn">Embed &amp; Map</button>
+            <p class="hint" id="memCount" data-i18n="mesh.memCount">0 nodes mapped</p>
+          </div>
+
+          <div class="card hidden" id="memInspector">
+            <div class="card-head">
+              <span class="card-title" data-i18n="mesh.inspectorTitle">NODE INSPECTOR</span>
+              <button id="memInspectorClose" class="btn ghost tiny" type="button" data-i18n="mesh.inspectorClose">Close</button>
+            </div>
+            <div class="inspector-body">
+              <p class="inspector-text" id="memInspectorText">—</p>
+              <p class="hint inspector-meta" id="memInspectorMeta">—</p>
+              <div class="inspector-actions">
+                <button id="memInspectorEdit" class="btn ghost small" type="button" data-i18n="mesh.inspectorEdit">Edit</button>
+                <button id="memInspectorDelete" class="btn ghost small" type="button" data-i18n="mesh.inspectorDelete">Delete</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Truth Center -->
+      <section class="view" data-view="truth">
+        <div class="view-inner">
+          <div class="headline">
+            <p class="eyebrow" data-i18n="truth.eyebrow">TRUTH CENTER</p>
+            <h1 class="title" data-i18n="truth.title">Security &amp; Integrity</h1>
+            <p class="subtitle" data-i18n="truth.subtitle">Enforce truth, audit the lattice.</p>
+          </div>
+
+          <div class="shield">
+            <div class="shield-ring">
+              <span class="shield-core" id="shieldState">OK</span>
+            </div>
+            <p class="shield-label" id="shieldLabel" data-i18n="truth.shieldLabel">INTEGRITY VERIFIED</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="truth.scanTitle">AUDIT SCAN</span>
+            </div>
+            <button id="scanBtn" class="btn primary" type="button" data-i18n="truth.scanBtn">Run Integrity Scan</button>
+            <div class="audit-list" id="auditList">
+              <div class="log-empty" data-i18n="truth.scanEmpty">No scan run yet.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="truth.ledgerTitle">TRUTH LEDGER</span>
+            </div>
+            <div class="ledger" id="ledgerList">
+              <div class="log-empty" data-i18n="truth.ledgerEmpty">Ledger is clean.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="truth.backupTitle">STATE BACKUP</span>
+            </div>
+            <p class="hint" data-i18n="truth.backupHint">Export the full NEXUS state, or restore from a saved backup.</p>
+            <div class="backup-row">
+              <button id="backupExportBtn" class="btn ghost small" type="button" data-i18n="truth.backupExport">Export JSON</button>
+              <label class="btn ghost small" for="backupImport" data-i18n="truth.backupImport">Restore JSON</label>
+              <input id="backupImport" class="file-input" type="file" accept="application/json,.json">
+            </div>
+            <p class="hint" id="backupStatus"></p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="truth.licenseTitle">LICENSE AUDITOR</span>
+            </div>
+            <p class="hint" data-i18n="truth.licenseHint">Scan your selected build for open-source license mismatches and out-of-date dependency warnings.</p>
+            <button id="licenseScanBtn" class="btn ghost small" type="button" data-i18n="truth.licenseScan">Run License Audit</button>
+            <div class="license-list" id="licenseList"></div>
+            <p class="hint" id="licenseStatus"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Build Matrix -->
+      <section class="view" data-view="matrix">
+        <div class="view-inner">
+          <div class="headline">
+            <p class="eyebrow" data-i18n="matrix.eyebrow">BUILD MATRIX</p>
+            <h1 class="title" data-i18n="matrix.title">Repo Build Engine</h1>
+            <p class="subtitle" data-i18n="matrix.subtitle">Rates repos and mixes up to 20 into a first build.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="matrix.sumTitle">BUILD SUMMARY</span>
+            </div>
+            <div class="matrix-summary">
+              <div class="ms-item">
+                <span class="ms-label" data-i18n="matrix.total">REPOS</span>
+                <span class="ms-value" id="mTotal">0</span>
+              </div>
+              <div class="ms-item">
+                <span class="ms-label" data-i18n="matrix.selected">SELECTED</span>
+                <span class="ms-value" id="mSelected">0</span>
+              </div>
+              <div class="ms-item">
+                <span class="ms-label" data-i18n="matrix.composite">COMPOSITE</span>
+                <span class="ms-value" id="mComposite">0</span>
+              </div>
+            </div>
+            <div class="stack-box" id="stackBox">
+              <span class="stack-label" data-i18n="matrix.stackLabel">STACK MIX</span>
+              <div class="stack-bars" id="stackBars"></div>
+              <div class="stack-flags" id="stackFlags"></div>
+            </div>
+            <div class="matrix-actions">
+              <button id="buildBtn" class="btn primary" type="button" data-i18n="matrix.buildBtn">Build First Build</button>
+              <button id="commitBuildBtn" class="btn ghost" type="button" data-i18n="matrix.commitBtn">Commit Build</button>
+            </div>
+            <div class="export-row">
+              <button id="matrixExportBtn" class="btn ghost small" type="button" data-i18n="matrix.exportBtn">Download Blueprint</button>
+              <button id="matrixHandoffBtn" class="btn ghost small" type="button" data-i18n="matrix.handoffBtn">Send to Workbench</button>
+              <span class="hint export-hint" id="matrixExportStatus" data-i18n="matrix.exportHint">Save the blueprint as Markdown or hand it to the Workbench.</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="matrix.repoTitle">REPO RATINGS</span>
+            </div>
+            <div class="repo-list" id="repoList">
+              <div class="log-empty" data-i18n="matrix.repoEmpty">Connect GitHub to rate repos.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="matrix.buildsTitle">PAST BUILDS</span>
+            </div>
+            <div class="build-list" id="buildList">
+              <div class="log-empty" data-i18n="matrix.buildsEmpty">No builds committed.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Workbench -->
+      <section class="view" data-view="workbench">
+        <div class="view-inner">
+          <div class="headline">
+            <p class="eyebrow" data-i18n="wb.eyebrow">WORKBENCH</p>
+            <h1 class="title" data-i18n="wb.title">Custom Module Builder</h1>
+            <p class="subtitle" data-i18n="wb.subtitle">Define a spec, hand it to NEXUS to complete.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="wb.specTitle">MODULE SPEC</span>
+            </div>
+            <label class="field">
+              <span class="field-label" data-i18n="wb.nameLabel">Name</span>
+              <input id="wbName" class="input" type="text" data-i18n-placeholder="wb.namePlaceholder" placeholder="my-module">
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="wb.typeLabel">Type</span>
+              <select id="wbType" class="input select">
+                <option value="service">Service</option>
+                <option value="library">Library</option>
+                <option value="cli">CLI</option>
+                <option value="agent">Agent</option>
+                <option value="api">API</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="wb.depsLabel">Dependencies</span>
+              <input id="wbDeps" class="input" type="text" data-i18n-placeholder="wb.depsPlaceholder" placeholder="lodash, express, zod">
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="wb.reqLabel">Requirements</span>
+              <textarea id="wbReq" class="input textarea" data-i18n-placeholder="wb.reqPlaceholder" placeholder="One requirement per line"></textarea>
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="wb.descLabel">Description</span>
+              <textarea id="wbDesc" class="input textarea" data-i18n-placeholder="wb.descPlaceholder" placeholder="What should this module do?"></textarea>
+            </label>
+            <button id="wbBuildBtn" class="btn primary" type="button" data-i18n="wb.buildBtn">Hand to NEXUS</button>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="wb.planTitle">GENERATED PLAN</span>
+              <span class="card-head-actions">
+                <button id="wbExportBtn" class="btn ghost tiny" type="button" data-i18n="wb.exportBtn">Download</button>
+                <button id="wbGistBtn" class="btn ghost tiny" type="button" data-i18n="wb.gistBtn">Save to Gist</button>
+                <button id="wbZipBtn" class="btn ghost tiny" type="button" data-i18n="wb.zipBtn">Download ZIP</button>
+                <button id="wbRepoBtn" class="btn ghost tiny" type="button" data-i18n="wb.repoBtn">Push to Repo</button>
+              </span>
+            </div>
+            <div class="terminal" id="wbPlan" aria-live="polite">
+              <div class="term-line term-boot" data-i18n="wb.planEmpty">No plan yet. Define a spec above.</div>
+            </div>
+            <div class="snippet-drawer hidden" id="snippetDrawer">
+              <div class="snippet-head">
+                <span class="card-title" data-i18n="wb.snippetTitle">CODE SNIPPETS</span>
+                <span class="hint" data-i18n="wb.snippetHint">Copy each block ready for your editor.</span>
+              </div>
+              <div class="snippet-list" id="snippetList"></div>
+            </div>
+            <p class="hint export-hint" id="wbExportStatus" data-i18n="wb.exportHint">Export the plan as a Markdown file.</p>
+          </div>
+        </div>
+      </section>
+      <!-- 7. Update Center -->
+      <section class="view" data-view="updates">
+        <div class="view-inner">
+          <div class="headline">
+            <p class="eyebrow" data-i18n="updates.eyebrow">UPDATE CENTER</p>
+            <h1 class="title" data-i18n="updates.title">Repo Update Scanner</h1>
+            <p class="subtitle" data-i18n="updates.subtitle">Pulls your repos and proposes updates — nothing applies without approval.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="updates.scanTitle">PENDING UPDATES</span>
+              <button id="updApproveAllBtn" class="btn primary tiny" type="button" data-i18n="updates.approveAll" hidden="">Approve All</button>
+            </div>
+            <button id="updScanBtn" class="btn primary" type="button" data-i18n="updates.scanBtn">Scan Repos for Updates</button>
+            <p class="hint" id="updStatus" data-i18n="updates.empty">No updates proposed yet.</p>
+            <div class="upd-list" id="updList">
+              <div class="log-empty" data-i18n="updates.empty">No updates proposed yet.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="updates.appliedTitle">APPROVED</span>
+            </div>
+            <div class="upd-list" id="updApplied">
+              <div class="log-empty" data-i18n="updates.appliedEmpty">Nothing approved yet.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom nav with scrolling icon belt -->
+    <nav class="navbar" aria-label="Primary">
+      <div class="nav-belt" id="navBelt">
+        <button class="nav-item active" data-nav="home" type="button" aria-label="Home">
+          <span class="nav-ico">◆</span><span class="nav-txt" data-i18n="nav.home">Home</span>
+        </button>
+        <button class="nav-item" data-nav="hub" type="button" aria-label="AI Hub">
+          <span class="nav-ico">⌁</span><span class="nav-txt" data-i18n="nav.hub">AI Hub</span>
+        </button>
+        <button class="nav-item" data-nav="mesh" type="button" aria-label="Mesh">
+          <span class="nav-ico">◈</span><span class="nav-txt" data-i18n="nav.mesh">Mesh</span>
+        </button>
+        <button class="nav-item" data-nav="truth" type="button" aria-label="Truth">
+          <span class="nav-ico">◉</span><span class="nav-txt" data-i18n="nav.truth">Truth</span>
+        </button>
+        <button class="nav-item" data-nav="matrix" type="button" aria-label="Matrix">
+          <span class="nav-ico">▦</span><span class="nav-txt" data-i18n="nav.matrix">Matrix</span>
+        </button>
+        <button class="nav-item" data-nav="workbench" type="button" aria-label="Workbench">
+          <span class="nav-ico">✦</span><span class="nav-txt" data-i18n="nav.workbench">Workbench</span>
+        </button>
+        <button class="nav-item" data-nav="updates" type="button" aria-label="Updates">
+          <span class="nav-ico">⟳</span><span class="nav-txt" data-i18n="nav.updates">Updates</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Resting mode overlay (idle screensaver, tap to wake) -->
+  <div class="rest-overlay hidden" id="restOverlay">
+    <div class="rest-bg" id="restBg"></div>
+    <div class="rest-content">
+      <div class="rest-clock" id="restClock">00:00</div>
+      <div class="rest-date" id="restDate">—</div>
+      <div class="rest-caption" id="restCaption" data-i18n="app.restTap">Tap anywhere to wake</div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <!-- Global command palette (Cmd/Ctrl+K) -->
+  <div class="palette-overlay hidden" id="paletteOverlay">
+    <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="palette-input-wrap">
+        <span class="palette-caret">›</span>
+        <input id="paletteInput" class="palette-input" type="text" data-i18n-placeholder="palette.placeholder" placeholder="Type a command…" autocomplete="off" spellcheck="false">
+        <kbd class="palette-kbd">ESC</kbd>
+      </div>
+      <div class="palette-results" id="paletteResults"></div>
+    </div>
+  </div>
+
+  
+<script>
+(function() {
+  'use strict';
+
+  // Prevent double-initialization
+  if (window.__miniappPreviewInstrumented) return;
+  window.__miniappPreviewInstrumented = true;
+
+  var MAX_MESSAGE_LENGTH = 2000;
+  var MAX_MESSAGES_PER_ENTRY = 10;
+  var MAX_BUFFER_ENTRIES = 500;
+
+  function generateSessionId() {
+    try {
+      if (window.crypto && window.crypto.getRandomValues) {
+        var bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        var hex = '';
+        for (var i = 0; i < bytes.length; i++) {
+          var h = bytes[i].toString(16);
+          if (h.length === 1) h = '0' + h;
+          hex += h;
+        }
+        return hex;
+      }
+    } catch (e) {}
+    return String(Date.now()) + '-' + Math.random().toString(16).slice(2);
+  }
+
+  var sessionId = generateSessionId();
+  var seq = 0;
+  var buffer = [];
+  // Set when signalReady() fires; null until then. Ships in the backlog
+  // snapshot so the builder can tell a booted app from a dead shell.
+  var readyAt = null;
+
+  // Boot snapshot computed at backlog-request time: visible text volume and
+  // interactive element count are the hardened boot criteria (an app with a
+  // silent console but ~0 text and 0 interactive elements is a broken shell).
+  function computeSnapshot() {
+    try {
+      return {
+        bodyTextChars: (document.body ? document.body.innerText.trim().length : 0),
+        interactiveCount: document.querySelectorAll('button, a[href], input, select, textarea, [role="button"]').length,
+        readyAt: readyAt
+      };
+    } catch (e) {
+      return { bodyTextChars: 0, interactiveCount: 0, readyAt: readyAt };
+    }
+  }
+
+  function clampBuffer() {
+    if (buffer.length > MAX_BUFFER_ENTRIES) {
+      buffer.splice(0, buffer.length - MAX_BUFFER_ENTRIES);
+    }
+  }
+
+  // Helper to safely stringify and truncate messages
+  function safeStringify(val) {
+    if (val === null) return 'null';
+    if (val === undefined) return 'undefined';
+    if (typeof val === 'string') {
+      return val.length > MAX_MESSAGE_LENGTH
+        ? val.slice(0, MAX_MESSAGE_LENGTH) + '...'
+        : val;
+    }
+    if (typeof val === 'number' || typeof val === 'boolean') {
+      return String(val);
+    }
+    if (val instanceof Error) {
+      return val.stack || val.message || String(val);
+    }
+    try {
+      var str = JSON.stringify(val, null, 2);
+      return str.length > MAX_MESSAGE_LENGTH
+        ? str.slice(0, MAX_MESSAGE_LENGTH) + '...'
+        : str;
+    } catch (e) {
+      try {
+        return String(val);
+      } catch (e2) {
+        return '[Unserializable]';
+      }
+    }
+  }
+
+  function postToParent(payload, targetOrigin) {
+    if (!window.parent || window.parent === window) return;
+    try {
+      window.parent.postMessage(payload, targetOrigin || '*');
+    } catch (e) {
+      // Silently ignore postMessage errors
+    }
+  }
+
+  function record(level, messages, meta) {
+    seq += 1;
+    var entry = {
+      type: 'miniapp-console',
+      sessionId: sessionId,
+      seq: seq,
+      level: level,
+      messages: messages,
+      ts: Date.now()
+    };
+    if (meta && typeof meta === 'object') {
+      entry.meta = meta;
+    }
+    buffer.push(entry);
+    clampBuffer();
+    postToParent(entry, '*');
+  }
+
+  function recordArgs(level, args, meta) {
+    var messages = [];
+    var len = Math.min(args.length, MAX_MESSAGES_PER_ENTRY);
+    for (var i = 0; i < len; i++) {
+      messages.push(safeStringify(args[i]));
+    }
+    if (args.length > MAX_MESSAGES_PER_ENTRY) {
+      messages.push('... and ' + (args.length - MAX_MESSAGES_PER_ENTRY) + ' more');
+    }
+    record(level, messages, meta);
+  }
+
+  // Save original console methods
+  var origLog = console.log;
+  var origWarn = console.warn;
+  var origError = console.error;
+
+  // Override console methods
+  console.log = function() {
+    recordArgs('log', arguments);
+    return origLog.apply(console, arguments);
+  };
+
+  console.warn = function() {
+    recordArgs('warn', arguments);
+    return origWarn.apply(console, arguments);
+  };
+
+  console.error = function() {
+    recordArgs('error', arguments);
+    return origError.apply(console, arguments);
+  };
+
+  function formatResourceTarget(target) {
+    try {
+      if (!target) return null;
+      var tag = (target.tagName || '').toString().toLowerCase();
+      var url = '';
+      if (tag === 'script') url = target.src || '';
+      else if (tag === 'link') url = target.href || '';
+      else if (tag === 'img') url = target.src || '';
+      else if (tag === 'audio' || tag === 'video') url = target.src || '';
+      else url = target.src || target.href || '';
+      return { tag: tag || 'unknown', url: url || '' };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function onCaptureError(event) {
+    try {
+      // Resource load errors: event.target is the element that failed to load.
+      if (event && event.target && event.target !== window) {
+        var info = formatResourceTarget(event.target);
+        if (info) {
+          record(
+            'error',
+            ['Resource failed to load: ' + info.tag + ' ' + info.url],
+            { kind: 'resource-error', tag: info.tag, url: info.url }
+          );
+          return;
+        }
+      }
+
+      // Some browsers also deliver ErrorEvent objects here.
+      if (event && typeof event.message === 'string') {
+        var message = event.message || 'Unknown error';
+        var source = event.filename || '';
+        var line = event.lineno || 0;
+        var col = event.colno || 0;
+        var stack = event.error && event.error.stack ? event.error.stack : '';
+
+        var errorMsg = message;
+        if (source) {
+          errorMsg += ' at ' + source;
+          if (line) {
+            errorMsg += ':' + line;
+            if (col) errorMsg += ':' + col;
+          }
+        }
+        if (stack && errorMsg.indexOf(stack) === -1) {
+          errorMsg += '\n' + stack;
+        }
+
+        record('error', [errorMsg], {
+          kind: 'js-error-event',
+          filename: source,
+          lineno: line,
+          colno: col
+        });
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  // Capture resource load errors (and some JS errors) in capture phase.
+  window.addEventListener('error', onCaptureError, true);
+
+  // Capture unhandled promise rejections
+  window.addEventListener('unhandledrejection', function(event) {
+    var reason = event.reason;
+    var message = 'Unhandled Promise Rejection: ';
+
+    if (reason instanceof Error) {
+      message += reason.stack || reason.message || String(reason);
+    } else {
+      message += safeStringify(reason);
+    }
+
+    record('error', [message], { kind: 'unhandledrejection' });
+  });
+
+  // Capture CSP violations when supported (JS-only)
+  try {
+    document.addEventListener('securitypolicyviolation', function(event) {
+      try {
+        var violated = event.violatedDirective || event.effectiveDirective || '';
+        var blocked = event.blockedURI || '';
+        var srcFile = event.sourceFile || '';
+        var line = event.lineNumber || 0;
+        var col = event.columnNumber || 0;
+        var sample = event.sample || '';
+        var msg = 'CSP Violation: ' + violated;
+        if (blocked) msg += ' blocked=' + blocked;
+        if (srcFile) {
+          msg += ' at ' + srcFile;
+          if (line) {
+            msg += ':' + line;
+            if (col) msg += ':' + col;
+          }
+        }
+        if (sample) msg += ' sample=' + sample;
+
+        record('error', [msg], {
+          kind: 'csp-violation',
+          violatedDirective: violated,
+          blockedURI: blocked,
+          sourceFile: srcFile,
+          lineNumber: line,
+          columnNumber: col,
+          disposition: event.disposition || ''
+        });
+      } catch (e) {}
+    });
+  } catch (e) {}
+
+  // Worker / SharedWorker error capture (best-effort)
+  function attachWorkerListeners(workerLike, scriptUrl, workerKind) {
+    if (!workerLike || !workerLike.addEventListener) return;
+    try {
+      workerLike.addEventListener('error', function(ev) {
+        try {
+          var msg = ev && ev.message ? String(ev.message) : 'Worker error';
+          var file = ev && ev.filename ? String(ev.filename) : '';
+          var line = ev && ev.lineno ? Number(ev.lineno) : 0;
+          var col = ev && ev.colno ? Number(ev.colno) : 0;
+          var stack = ev && ev.error && ev.error.stack ? String(ev.error.stack) : '';
+
+          var combined = msg;
+          if (file) {
+            combined += ' at ' + file;
+            if (line) {
+              combined += ':' + line;
+              if (col) combined += ':' + col;
+            }
+          }
+          if (stack && combined.indexOf(stack) === -1) {
+            combined += '\n' + stack;
+          }
+
+          record('error', [combined], {
+            kind: 'worker-error',
+            workerKind: workerKind,
+            scriptUrl: scriptUrl || ''
+          });
+        } catch (e) {}
+      });
+
+      workerLike.addEventListener('messageerror', function() {
+        record('error', ['Worker messageerror'], {
+          kind: 'worker-messageerror',
+          workerKind: workerKind,
+          scriptUrl: scriptUrl || ''
+        });
+      });
+    } catch (e) {}
+  }
+
+  var patchedWorkers = { worker: false, sharedworker: false };
+
+  function patchWorkerConstructor(name) {
+    try {
+      if (name === 'Worker' && patchedWorkers.worker) return;
+      if (name === 'SharedWorker' && patchedWorkers.sharedworker) return;
+
+      var Original = window[name];
+      if (typeof Original !== 'function') return;
+
+      function Patched(scriptURL, options) {
+        var instance = new Original(scriptURL, options);
+        try {
+          if (name === 'SharedWorker') {
+            attachWorkerListeners(instance, scriptURL, 'sharedworker');
+            if (instance.port) {
+              attachWorkerListeners(instance.port, scriptURL, 'sharedworker-port');
+            }
+          } else {
+            attachWorkerListeners(instance, scriptURL, 'worker');
+          }
+        } catch (e) {}
+        return instance;
+      }
+
+      Patched.prototype = Original.prototype;
+      try {
+        Object.setPrototypeOf(Patched, Original);
+      } catch (e) {}
+
+      window[name] = Patched;
+
+      if (name === 'Worker') patchedWorkers.worker = true;
+      if (name === 'SharedWorker') patchedWorkers.sharedworker = true;
+    } catch (e) {}
+  }
+
+  patchWorkerConstructor('Worker');
+  patchWorkerConstructor('SharedWorker');
+
+  // Handle screenshot requests from parent
+  var html2canvasPromise = null;
+
+  function ensureHtml2Canvas() {
+    if (typeof html2canvas === 'function') {
+      return Promise.resolve(html2canvas);
+    }
+    if (html2canvasPromise) return html2canvasPromise;
+
+    html2canvasPromise = new Promise(function(resolve, reject) {
+      try {
+        var script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+        script.async = true;
+        script.onload = function() {
+          if (typeof html2canvas === 'function') {
+            resolve(html2canvas);
+          } else {
+            reject(new Error('html2canvas loaded but not available'));
+          }
+        };
+        script.onerror = function() {
+          reject(new Error('Failed to load html2canvas'));
+        };
+        (document.head || document.documentElement || document.body).appendChild(script);
+      } catch (e) {
+        reject(e);
+      }
+    });
+
+    return html2canvasPromise;
+  }
+
+  window.addEventListener('message', function(event) {
+    // Only respond to parent window
+    if (event.source !== window.parent) return;
+
+    if (event.data && event.data.type === 'miniapp-parent-request-backlog') {
+      try {
+        postToParent({
+          type: 'miniapp-console-backlog',
+          sessionId: sessionId,
+          lastSeq: seq,
+          entries: buffer.slice(0),
+          snapshot: computeSnapshot(),
+          ts: Date.now()
+        }, event.origin || '*');
+      } catch (e) {}
+      return;
+    }
+
+    if (!event.data || event.data.type !== 'request-miniapp-screenshot') return;
+
+    // Check if html2canvas is available
+    // Capture screenshot
+    ensureHtml2Canvas()
+      .then(function() {
+        return html2canvas(document.body, {
+          useCORS: true,
+          allowTaint: true,
+          scale: window.devicePixelRatio || 1,
+          logging: false,
+          backgroundColor: null
+        });
+      })
+      .then(function(canvas) {
+        var dataUrl = canvas.toDataURL('image/png');
+        try {
+          event.source.postMessage({
+            type: 'miniapp-screenshot',
+            imageDataUrl: dataUrl,
+            ts: Date.now()
+          }, event.origin || '*');
+        } catch (e) {
+          try {
+            event.source.postMessage({
+              type: 'miniapp-screenshot-error',
+              error: 'Failed to send screenshot: ' + String(e)
+            }, event.origin || '*');
+          } catch (e2) {}
+        }
+      })
+      .catch(function(err) {
+        try {
+          event.source.postMessage({
+            type: 'miniapp-screenshot-error',
+            error: String(err)
+          }, event.origin || '*');
+        } catch (e) {}
+      });
+  });
+
+  // Signal that the preview is ready
+  function signalReady() {
+    try {
+      readyAt = Math.round(performance.now());
+    } catch (e) {}
+    if (!window.parent || window.parent === window) return;
+    try {
+      window.parent.postMessage({
+        type: 'miniapp-preview-ready',
+        sessionId: sessionId,
+        ts: Date.now()
+      }, '*');
+    } catch (e) {}
+  }
+
+  // Signal ready on DOMContentLoaded or immediately if already loaded
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', signalReady);
+  } else {
+    // DOM already loaded, signal ready after a small delay to ensure scripts have run
+    setTimeout(signalReady, 100);
+  }
+})();
+</script><script src="https://miniapps.ai/sdk/miniapps-ai-v1.js"></script><script src="https://miniapps.ai/sdk/miniapp-i18n-v1.js"></script><script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script type="module" src="main.js"></script>
+
+
+</body></html>

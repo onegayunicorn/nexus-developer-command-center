@@ -1,0 +1,19 @@
+{
+  "name": "NEXUS Developer Command Center",
+  "short_name": "NEXUS",
+  "description": "Cyberpunk dev command center: GitHub AI hub, neural mesh memory, repo build matrix & workbench.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#06060e",
+  "theme_color": "#06060e",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
